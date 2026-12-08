@@ -124,7 +124,18 @@ export function buildExtensions(options: MarkdownEditorOptions): Extension[] {
       { key: 'Mod-Enter', run: () => { options.onSubmit(); return true } },
     ])),
     history(),
-    keymap.of([...defaultKeymap, ...historyKeymap]),
+    // Two stock bindings are dropped so the harness-wide formatting
+    // commands can own the chords: `Mod-i` (selectParentSyntax) is the
+    // desktop italic default and `Shift-Mod-k` (deleteLine) the code-block
+    // default. CodeMirror's keymap consumes the keydown before the window
+    // shortcut dispatcher ever sees it, so keeping the stock entries would
+    // leave both commands dead inside the notebook. The formatting commands
+    // then run through the registry — user rebinding included — while every
+    // other default binding keeps working.
+    keymap.of([
+      ...defaultKeymap.filter(binding => binding.key !== 'Mod-i' && binding.key !== 'Shift-Mod-k'),
+      ...historyKeymap,
+    ]),
     // markdownLanguage (not the CommonMark default base) brings the GFM
     // extensions: tables, strikethrough, task lists, autolinks. codeLanguages
     // stays empty: embedded fenced-code highlighting would drag the

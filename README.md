@@ -56,6 +56,32 @@ The npm `0.0.1-rc.1` dsh snapshot ships browser loader bundles only — its node
 
 Drop both workarounds when the dsh family republishes a complete, installable closure.
 
+## Keyboard shortcuts
+
+Every chord is an application command registered into the harness-wide shortcut service, so **Settings → Shortcuts** lists each one with its default keycaps, conflict state, and a rebind/reset editor — this plugin owns no settings UI of its own. Formatting commands only fire while the notebook editor owns the keystroke; the same chord inside the plain composer (or anywhere else) passes through untouched.
+
+| Command | Windows / Linux desktop | macOS desktop | Browser (macOS / Windows) |
+|---|---|---|---|
+| Toggle the notebook | `Ctrl+Shift+E` | `Cmd+Shift+E` | `Ctrl+Shift+E` / `Cmd+Shift+E` |
+| Bold | `Ctrl+Shift+B` | `Cmd+Shift+B` | `Ctrl+Alt+Shift+B` / `Cmd+Alt+Shift+B` |
+| Italic | `Ctrl+I` | `Cmd+I` | `Ctrl+Shift+I` / `Cmd+Shift+I` |
+| Inline code | `` Ctrl+Shift+` `` | `` Cmd+Shift+` `` | `` Ctrl+Shift+` `` / `` Cmd+Shift+` `` |
+| Code block | `Ctrl+Shift+K` | `Cmd+Shift+K` | same |
+| Bulleted list | `Ctrl+Shift+U` | `Cmd+Shift+U` | same |
+| Numbered list | `Ctrl+Shift+O` | `Cmd+Shift+O` | `Ctrl+Alt+Shift+O` / `Cmd+Alt+Shift+O` |
+| Blockquote | `Ctrl+Shift+Q` | `Cmd+Shift+Q` | — (unbound by default) |
+| Heading 1 / 2 / 3 | `Ctrl+Alt+1/2/3` | `Cmd+Alt+1/2/3` | same |
+
+Design tradeoffs, all rebinding-friendly:
+
+- **`Ctrl/Cmd+B` belongs to the harness** — it toggles the left sidebar (the VSCode convention the shell follows), and `Ctrl+Alt+B` / `Ctrl+Shift+B` are taken by the right sidebar on desktop and in the browser respectively. Bold therefore rides `Ctrl+Shift+B` on desktop shells, with the three-modifier fallback in browsers.
+- **`Ctrl+C` / `Ctrl+V` / `Ctrl+X` / `Ctrl+Z` / `Ctrl+Q` are never touched** — clipboard, undo, and quit protection are reserved platform-wide, and registration would reject them anyway.
+- **Blockquote stays unbound outside desktop macOS/Windows**: `Ctrl+Shift+Q` (the Typora chord) sits inside the quit-protection reservation everywhere else, so the command ships without a default there rather than teaching a surprising chord — bind your own in Settings → Shortcuts.
+- **Linux browsers** admit almost no modified letter chords at the platform level (the shell's own commands are unbound there too); the whole family ships unbound on `web:linux` and can be assigned per user.
+- Headings follow the Microsoft Word family (`Ctrl+Alt+1/2/3`), natural to Windows users; inline code follows Typora (`` Ctrl+Shift+` ``).
+
+The submit gesture inside the editor stays `Mod+Enter` (`Ctrl+Enter` on Windows, `Cmd+Enter` on macOS) and the placeholder copy now names the platform-correct chord.
+
 ## Known Limitations and Deferred Work
 
 - **Ordered renumbering is deferred** — continuing an ordered list increments the new item's marker, but editing or removing earlier items does not renumber the following ones.

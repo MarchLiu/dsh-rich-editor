@@ -18,11 +18,14 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
 import type {} from '@deepseek-ai/dsh-client-locale/client'
+// Type-only: pulls the shortcut service's Context merge (ctx.shortcuts).
+import type {} from '@deepseek-ai/dsh-client-shortcuts/client'
 import { EditorPanel } from './EditorPanel.tsx'
 import { RichEditorToggle } from './ToggleButton.tsx'
 import { en, zh, type RichEditorKey } from './locales.ts'
-import type { RichEditorComposerBridge, RichEditorInjected } from './slots.ts'
+import type { RichEditorComposerBridge, RichEditorInjected, RichEditorToggleInjected } from './slots.ts'
 import { createRichEditorStore } from './store.ts'
+import { COMMAND_IDS, notebookKeysOf, registerNotebookCommands } from './shortcuts.ts'
 
 export type { RichEditorComposerBridge, RichEditorInjected } from './slots.ts'
 export { createRichEditorStore } from './store.ts'
@@ -161,8 +164,50 @@ export function apply(ctx: ClientContext): void {
     }
   }
 
+  /**
+   * Application commands: the panel toggle plus the formatting table ride
+   * the harness-wide shortcut service, which delivers the Settings →
+   * Shortcuts surface (defaults display, rebinding, reset) for free. The
+   * service is part of every standard web/desktop shell but declared
+   * optional through ctx.inject: a host without it degrades to mouse-only
+   * operation instead of failing activation.
+   */
+  // Late-bound catalog access behind STABLE indirections: useSyncExternalStore
+  // resubscribes whenever the subscribe function's identity changes, so the
+  // toggle receives fixed closures while the targets hot-swap when the
+  // optional shortcuts injection installs.
+  const catalogAccess = {
+    keys: [] as readonly string[],
+    subscribe: undefined as undefined | ((listener: () => void) => () => void),
+  }
+  const shortcutKeys = (): readonly string[] => catalogAccess.keys
+  const subscribeShortcuts = (listener: () => void): (() => void) => catalogAccess.subscribe?.(listener) ?? (() => {})
+  ctx.inject(['shortcuts'], (scope) => {
+    const t = ctx.locale.bind(NS)
+    scope.effect(() => registerNotebookCommands(scope.shortcuts, key => t(key as Parameters<typeof t>[0])), 'ui-rich-editor: shortcuts')
+    const refresh = (): void => {
+      catalogAccess.keys = notebookKeysOf(scope.shortcuts.catalog.getSnapshot(), COMMAND_IDS.toggle)
+    }
+    refresh()
+    // The indirection reads through the same subscription the component
+    // installs; the store copy is refreshed here because the catalog may
+    // already hold the effective rows before the first toggle renders.
+    catalogAccess.subscribe = listener => scope.shortcuts.catalog.subscribe(() => {
+      refresh()
+      listener()
+    })
+  })
+
   ctx.slots.inject('conversation.input.left', () => ctx.slots.register(
-    { name: 'conversation.input.left', id: 'rich-editor', store, locale: NS },
+    {
+      name: 'conversation.input.left', id: 'rich-editor', store, locale: NS,
+      // Late-bound through the closure: the optional shortcuts injection may
+      // install the catalog access after this register call runs.
+      inject: (): RichEditorToggleInjected => ({
+        shortcutKeys: () => shortcutKeys(),
+        subscribeShortcuts: listener => subscribeShortcuts(listener),
+      }),
+    },
     RichEditorToggle,
   ))
 

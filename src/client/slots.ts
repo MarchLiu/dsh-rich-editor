@@ -32,6 +32,17 @@ export interface RichEditorComposerBridge {
   pickFiles(): boolean
 }
 
+/** Shortcut-catalog access handed to the tool-row toggle through its inject. */
+export interface RichEditorToggleInjected {
+  /**
+   * Read the toggle command's effective keycaps from the shortcut catalog
+   * (empty while the command is unbound or the host has no shortcut service).
+   */
+  readonly shortcutKeys: () => readonly string[]
+  /** Subscribe to shortcut-catalog changes (rebinds repaint the tooltip). */
+  readonly subscribeShortcuts: (listener: () => void) => () => void
+}
+
 /** Business verbs handed to the dock panel through its own inject. */
 export interface RichEditorInjected {
   /**

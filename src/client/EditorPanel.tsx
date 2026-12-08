@@ -20,6 +20,7 @@ import { createMarkdownEditor, type MarkdownEditorHandle } from './editor.ts'
 import { caretOffsetIn, setCaretAt } from './caret.ts'
 import { renderMarkdown } from './preview.ts'
 import type { RichEditorComposerBridge, RichEditorInjected } from './slots.ts'
+import { EDITOR_HOST_ATTR } from './shortcuts.ts'
 import type { createRichEditorStore } from './store.ts'
 import css from './EditorPanel.module.css'
 
@@ -184,7 +185,13 @@ function EditorCard({ useStore, actions, submit, composer, t }: EditorCardProps)
     }
     const editor = createMarkdownEditor(host, {
       initial: textRef.current,
-      placeholder: t('panel.placeholder'),
+      // Platform copy: the submit chord is Mod-Enter, which CodeMirror
+      // resolves against navigator.platform (Cmd on macOS, Ctrl elsewhere)
+      // — the pre-shortcut-service copy hard-coded Cmd even for Windows
+      // users. The same read mirrors CM's resolution here.
+      placeholder: t('panel.placeholder', {
+        modEnter: /mac/i.test(window.navigator.platform) ? 'Cmd+Enter' : 'Ctrl+Enter',
+      }),
       ariaLabel: t('panel.editorAria'),
       onChange: (text) => {
         textRef.current = text
@@ -277,6 +284,7 @@ function EditorCard({ useStore, actions, submit, composer, t }: EditorCardProps)
         <div className={mode === 'split' ? css.splitRow : undefined}>
           <div
             ref={hostRef}
+            {...{ [EDITOR_HOST_ATTR]: '' }}
             className={clsx(css.editorHost, mode === 'split' && css.editorSplit)}
             hidden={mode === 'preview'}
           />

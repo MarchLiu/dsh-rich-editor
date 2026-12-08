@@ -56,6 +56,32 @@ npm 上的 `0.0.1-rc.1` dsh 快照只发布了浏览器 loader bundle——node 
 
 待 dsh 家族重新发布完整可安装的闭包后，移除这两个绕行。
 
+## 键盘快捷键
+
+所有快捷键都是注册进 harness 全局快捷键服务的应用命令：**设置 → 快捷键** 页面会列出每一条命令的默认键位、冲突状态，并提供改绑/重置编辑器——本插件不再自造设置界面。格式化命令只在笔记本编辑器持有按键焦点时触发；同一个组合键在普通输入框（或任何其他地方）中原样放行，不会被劫持。
+
+| 命令 | Windows / Linux 桌面端 | macOS 桌面端 | 浏览器（macOS / Windows） |
+|---|---|---|---|
+| 切换笔记本 | `Ctrl+Shift+E` | `Cmd+Shift+E` | `Ctrl+Shift+E` / `Cmd+Shift+E` |
+| 加粗 | `Ctrl+Shift+B` | `Cmd+Shift+B` | `Ctrl+Alt+Shift+B` / `Cmd+Alt+Shift+B` |
+| 斜体 | `Ctrl+I` | `Cmd+I` | `Ctrl+Shift+I` / `Cmd+Shift+I` |
+| 行内代码 | `` Ctrl+Shift+` `` | `` Cmd+Shift+` `` | `` Ctrl+Shift+` `` / `` Cmd+Shift+` `` |
+| 代码块 | `Ctrl+Shift+K` | `Cmd+Shift+K` | 相同 |
+| 无序列表 | `Ctrl+Shift+U` | `Cmd+Shift+U` | 相同 |
+| 有序列表 | `Ctrl+Shift+O` | `Cmd+Shift+O` | `Ctrl+Alt+Shift+O` / `Cmd+Alt+Shift+O` |
+| 引用 | `Ctrl+Shift+Q` | `Cmd+Shift+Q` | —（默认未绑定） |
+| 一/二/三级标题 | `Ctrl+Alt+1/2/3` | `Cmd+Alt+1/2/3` | 相同 |
+
+设计取舍（均可重新绑定）：
+
+- **`Ctrl/Cmd+B` 属于 harness 本体**——它是左侧栏开关（沿袭 VSCode 惯例），而 `Ctrl+Alt+B` 与 `Ctrl+Shift+B` 又分别是桌面端和浏览器里右侧栏的默认键。因此加粗在桌面端使用 `Ctrl+Shift+B`，浏览器里退到三修饰键组合。
+- **绝不占用 `Ctrl+C` / `Ctrl+V` / `Ctrl+X` / `Ctrl+Z` / `Ctrl+Q`**——剪贴板、撤销与退出保护在平台层保留，注册时也会被直接拒绝。
+- **引用命令在桌面 macOS/Windows 之外默认未绑定**：`Ctrl+Shift+Q`（Typora 惯例）落在退出保护保留区，与其生造一个别扭的组合，不如交给用户在设置里自行绑定。
+- **Linux 浏览器** 在平台层几乎不允许任何修饰字母键（shell 自己的命令在那里同样无默认键），整套命令在 `web:linux` 默认未绑定，可按用户自行指派。
+- 标题沿用 Microsoft Word 的 `Ctrl+Alt+1/2/3` 组合，贴合 Windows 用户习惯；行内代码沿用 Typora 的 `` Ctrl+Shift+` ``。
+
+编辑器内的发送手势仍是 `Mod+Enter`（Windows 上为 `Ctrl+Enter`，macOS 上为 `Cmd+Enter`），占位提示文案现在会按平台显示正确的组合键。
+
 ## 已知限制与暂缓事项
 
 - **有序列表重编号暂缓** — 续写有序列表会递增新项标记，但编辑或删除前项不会自动重编后续项。
