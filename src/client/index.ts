@@ -24,10 +24,12 @@ import { EditorPanel } from './EditorPanel.tsx'
 import { RichEditorToggle } from './ToggleButton.tsx'
 import { en, zh, type RichEditorKey } from './locales.ts'
 import type { RichEditorComposerBridge, RichEditorInjected, RichEditorToggleInjected } from './slots.ts'
+import { createComposerBridge, type ComposerInputFace } from './bridge.ts'
 import { createRichEditorStore } from './store.ts'
 import { COMMAND_IDS, notebookKeysOf, registerNotebookCommands } from './shortcuts.ts'
 
 export type { RichEditorComposerBridge, RichEditorInjected } from './slots.ts'
+export { createComposerBridge, type ComposerBridgeResolvers, type ComposerInputFace } from './bridge.ts'
 export { createRichEditorStore } from './store.ts'
 export type { RichEditorKey } from './locales.ts'
 
@@ -128,39 +130,53 @@ export function apply(ctx: ClientContext): void {
 
   // Lazy per-call resolution: the session scope may not be queryable yet at
   // inject time, and a missed resolution degrades to a no-op bridge rather
-  // than a broken panel.
-  const composerFor = (sessionId: SessionId): RichEditorComposerBridge => {
-    const resolve = () => {
+  // than a broken panel. The bridge itself lives in bridge.ts (unit-tested
+  // against receiver binding — a detached facade call crashes the shell).
+  const composerFor = (sessionId: SessionId): RichEditorComposerBridge =>
+    createComposerBridge(sessionId, () => {
       const actx = ctx.sessions.scope(sessionId)
       const conversation = actx?.get('conversation')
-      return actx === undefined || conversation === undefined ? undefined : conversation.input.for(actx)
-    }
-    return {
-      getDraft: (): string => resolve()?.state.getSnapshot().draft ?? '',
-      setDraft: (text: string): void => { resolve()?.setDraft(text) },
-      subscribe: (fn: () => void): (() => void) => {
-        const input = resolve()
-        return input === undefined ? () => {} : input.state.subscribe(fn)
-      },
-      pickFiles: (): boolean => {
-        const actx = ctx.sessions.scope(sessionId)
-        const conversation = actx?.get('conversation')
-        if (actx === undefined || conversation === undefined) return false
+      if (actx === undefined || conversation === undefined) return undefined
+      return {
+        // The runtime facade accepts the semantic snapshot (facade.ts types
+        // the parameter as DraftInput); the published `SessionInput` face
+        // names only the string case, hence the structural cast. The bridge
+        // keeps method-call syntax on this receiver — the defect this round
+        // fixed was exactly the detached variant of this call.
+        input: conversation.input.for(actx) as unknown as ComposerInputFace,
+        // The file-picker opener lives on the runtime InputHub
+        // (`pickFiles(id)`, which routes into the mounted composer's bound
+        // file intake) but is absent from the narrow `SessionInputResolver`
+        // type face — the same runtime-only shape as `sendSession` above,
+        // so the bridge feature-detects before use.
+        hub: conversation.input as unknown as { pickFiles?: (id: string) => void },
+      }
+    })
 
-        /**
-         * The file-picker opener lives on the runtime InputHub (`pickFiles(id)`,
-         * which routes into the mounted composer's bound file intake) but is
-         * absent from the narrow `SessionInputResolver` type face — the same
-         * runtime-only shape as `sendSession` above, so feature-detect before
-         * use. Method-call syntax keeps the cordis proxy receiver intact.
-         */
-        const hub = conversation.input as unknown as {
-          pickFiles?: (id: SessionId) => void
-        }
-        if (typeof hub.pickFiles !== 'function') return false
-        hub.pickFiles(sessionId)
-        return true
-      },
+  /**
+   * Session navigation for chip clicks and preview session links: the
+   * ui-workspace plugin's `uiWorkspace.openSession` — the same face the
+   * workspace browser's row clicks ride. Feature-detected on both the
+   * service and the method (hosts without ui-workspace degrade), and
+   * pre-checked against the sessions list snapshot so an unknown id (the
+   * referenced session deleted or inaccessible) keeps the plain click
+   * behavior instead of surfacing a navigation error.
+   */
+  const openSession = (sessionId: string): boolean => {
+    const face = (ctx as unknown as {
+      uiWorkspace?: { openSession?: (target: unknown) => void }
+    }).uiWorkspace
+    if (typeof face?.openSession !== 'function') return false
+    const listFace = (ctx.sessions as unknown as {
+      list?: { getSnapshot?: () => { byId?: Record<string, unknown> } }
+    }).list
+    const listed = listFace?.getSnapshot?.().byId
+    if (listed !== undefined && !(sessionId in listed)) return false
+    try {
+      face.openSession(sessionId)
+      return true
+    } catch {
+      return false
     }
   }
 
@@ -220,6 +236,10 @@ export function apply(ctx: ClientContext): void {
     inject: (sessionId): RichEditorInjected => ({
       submit: text => submit(sessionId, text),
       composer: composerFor(sessionId),
+      // The notebook's own session: drops of THIS session are self
+      // references (the host rejects them at send; ui-reference never
+      // offers the own composer as a drop target) and are declined.
+      ownSessionId: sessionId,
       // Session-title source for the drop label backfill: the sessions
       // controller's list snapshot (the same rows ui-reference's @ menu and
       // drop path read). Feature-detected through optional chaining — a
@@ -231,6 +251,7 @@ export function apply(ctx: ClientContext): void {
         const title = listFace?.getSnapshot?.().byId?.[id]?.title
         return typeof title === 'string' && title !== '' ? title : undefined
       },
+      openSession,
     }),
   }, EditorPanel))
 }

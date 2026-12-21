@@ -41,6 +41,20 @@ export interface SessionTitleBackfillOptions {
    * or manually-pumped runner. Returns a cancel handle.
    */
   readonly schedule?: (fn: () => void, ms: number) => () => void
+  /**
+   * The editor's own session id: a drag of THIS session is a self
+   * reference. The host rejects self references at send
+   * ("session … cannot reference itself") and ui-reference's own drop
+   * targeting never offers the own composer as a target, so the drop
+   * declines instead of inserting. Absent: every session drag inserts.
+   */
+  readonly ownSessionId?: string
+  /**
+   * Light self-drop feedback — no insert happened, the document is
+   * untouched. The editor layer has no UI seat; the panel renders the
+   * localized notice (never an alert).
+   */
+  readonly onSelfDrop?: (sessionId: string) => void
 }
 
 /** The stock delayed-run seam. */
@@ -86,6 +100,28 @@ export function encodeSessionReferenceUri(sessionId: string): string {
 }
 
 /**
+ * The browser-side twin of the host grammar's `decodeSessionReferenceUri`:
+ * base64url (RFC 4648 §5) → UTF-8 bytes → JSON string. Returns undefined for
+ * every malformed, non-canonical, or non-string payload so callers degrade
+ * to their no-op path instead of throwing at a click site.
+ */
+export function decodeSessionReferenceUri(uri: string): string | undefined {
+  if (!uri.startsWith('dsh-session:')) return undefined
+  const payload = uri.slice('dsh-session:'.length)
+  if (!/^[A-Za-z0-9_-]+$/u.test(payload)) return undefined
+  try {
+    const padded = payload.replaceAll('-', '+').replaceAll('_', '/')
+    const binary = atob(padded + '='.repeat((4 - (padded.length % 4)) % 4))
+    const bytes = Uint8Array.from(binary, ch => ch.charCodeAt(0))
+    const decoded: unknown = JSON.parse(new TextDecoder().decode(bytes))
+    if (typeof decoded !== 'string') return undefined
+    return decoded
+  } catch {
+    return undefined
+  }
+}
+
+/**
  * Render the Markdown mention: label with `\` and `]` escaped, URI payload
  * canonical — the exact text the `@` menu inserts (formatSessionReferenceMention).
  */
@@ -111,7 +147,7 @@ export function formatSessionReferenceMention(sessionId: string, label?: string)
  * leaves the placeholder untouched, without console noise.
  */
 export function sessionDropHandlers(fallbackLabel: string, options: SessionTitleBackfillOptions = {}) {
-  const { resolveTitle, schedule = defaultSchedule } = options
+  const { resolveTitle, ownSessionId, onSelfDrop, schedule = defaultSchedule } = options
   const timeoutMs = options.timeoutMs ?? 1000
   const pollMs = options.pollMs ?? 100
   /** Poll ceiling derived from the budget: one attempt per poll tick. */
@@ -169,6 +205,14 @@ export function sessionDropHandlers(fallbackLabel: string, options: SessionTitle
       if (sessionId === '') return false
       event.preventDefault()
       event.stopPropagation()
+      // Self reference: align with ui-reference (the own composer is never a
+      // drop target) and with the host (sends carrying a self reference are
+      // rejected). The swallow keeps the raw drag id out of the document;
+      // the notice callback carries the light feedback. document unchanged.
+      if (ownSessionId !== undefined && sessionId === ownSessionId) {
+        onSelfDrop?.(sessionId)
+        return true
+      }
       const atPointer = view.posAtCoords({ x: event.clientX, y: event.clientY })
       const pos = atPointer ?? view.state.selection.main.head
       const mention = formatSessionReferenceMention(sessionId, dragLabelOf(dataTransfer as DataTransfer, fallbackLabel))

@@ -242,6 +242,38 @@ describe('EditorPanel composer bridge', () => {
     expect(composer.getNative()).toBe('')
   })
 
+  it('a throwing native push keeps the panel open with the draft intact (no silent loss)', () => {
+    // The live-defect shape: the facade write crashes (receiver lost). The
+    // close path must refuse to hand the surface to a stale native draft —
+    // the next open would adopt that stale draft over the notebook text.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const store = createRichEditorStore().create()
+    store.actions.setOpen(true)
+    store.actions.setText('- 保留我')
+    const boom = vi.fn(() => { throw new TypeError('Cannot set properties of undefined') })
+    render(<EditorPanel {...{
+      useStore: bindSnapshotSelector(store),
+      actions: store.actions,
+      submit: vi.fn(() => Promise.resolve(true)),
+      composer: {
+        getDraft: () => '',
+        setDraft: boom,
+        subscribe: () => () => {},
+        pickFiles: () => false,
+      } as RichEditorComposerBridge,
+      t,
+    } as EditorPanelProps} />)
+    fireEvent.click(screen.getByRole('button', { name: '关闭笔记本' }))
+    // The panel stays open: the draft stays visible and submittable.
+    expect(store.getSnapshot()).toEqual({ open: true, text: '- 保留我' })
+    expect(screen.getByLabelText('Markdown 笔记本编辑器')).toBeTruthy()
+    // Twice: once from the open handshake (empty composer → push), once
+    // from the close attempt that then refused to close.
+    expect(boom).toHaveBeenCalledTimes(2)
+    expect(warn).toHaveBeenCalledTimes(2)
+    warn.mockRestore()
+  })
+
   it('open moves keyboard focus from the main edit area into the notebook', () => {
     mount()
     const content = screen.getByLabelText('Markdown 笔记本编辑器')

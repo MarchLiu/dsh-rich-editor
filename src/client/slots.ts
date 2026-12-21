@@ -10,11 +10,19 @@
  * Kept structural so tests mount a plain fake; every write is the facade's
  * single public draft path, so occurrence math and undo history stay whole.
  */
+import type { RichEditorDraftSnapshot } from './composer-draft.ts'
+
 export interface RichEditorComposerBridge {
   /** Read the native composer's live draft. */
   getDraft(): string
-  /** Replace the native composer's draft (the facade's single write path). */
-  setDraft(text: string): void
+  /**
+   * Replace the native composer's draft (the facade's single write path).
+   * A plain string clears inline chips; a snapshot (see composer-draft.ts)
+   * restores session mentions as real reference chips — the runtime facade
+   * accepts the semantic document, the narrow published contract only
+   * names the string case.
+   */
+  setDraft(text: string | RichEditorDraftSnapshot): void
   /**
    * Subscribe to native draft mutations (the facade's InputState store
    * fires on every machine dispatch).
@@ -63,4 +71,18 @@ export interface RichEditorInjected {
    * title; the placeholder then survives.
    */
   readonly resolveSessionTitle?: (sessionId: string) => string | undefined
+  /**
+   * The notebook's own session id: a session drag whose id equals this is a
+   * self reference — the host rejects it at send and ui-reference's drop
+   * targeting never offers the own composer — so the drop declines it.
+   * Absent (unknown scope): every session drag inserts as before.
+   */
+  readonly ownSessionId?: string | undefined
+  /**
+   * Open (or switch the GUI to) the referenced session — the navigation
+   * face behind chip clicks and preview session links. Returns false when
+   * the host exposes no navigation or the session is unknown; callers
+   * degrade to their no-op without noise.
+   */
+  readonly openSession?: (sessionId: string) => boolean
 }

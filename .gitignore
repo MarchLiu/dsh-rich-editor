@@ -4,3 +4,7 @@ lib/
 .DS_Store
 .pnpm-store/
 .dsh-vision-toolkit/
+.cache/
+.npm-cache/
+.cybernetics/
+package.json.bak-*

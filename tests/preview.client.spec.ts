@@ -4,8 +4,9 @@
  * sanitization. Asserts both the GFM surface users expect and the security
  * invariants that make `dangerouslySetInnerHTML` safe.
  */
-import { describe, expect, it } from 'vitest'
-import { renderMarkdown } from '../src/client/preview.ts'
+import { describe, expect, it, vi } from 'vitest'
+import { encodeSessionReferenceUri } from '../src/client/session-drop.ts'
+import { handleSessionLinkClick, renderMarkdown } from '../src/client/preview.ts'
 
 describe('renderMarkdown — rendering surface', () => {
   it('renders headings, emphasis and lists', () => {
@@ -66,5 +67,29 @@ describe('renderMarkdown — sanitization invariants', () => {
     expect(html).toContain('<h1>ok</h1>')
     expect(html).toContain('<li>list item</li>')
     expect(html).not.toContain('bad()')
+  })
+})
+
+describe('session mention links', () => {
+  it('emits data-session-href anchors without a live dsh-session href', () => {
+    const uri = encodeSessionReferenceUri('sess-9')
+    const html = renderMarkdown(`看 ${`@[标题引用](${uri})`} 之后再议`)
+    expect(html).toContain(`data-session-href="${uri}"`)
+    expect(html).not.toContain(` href="${uri}"`)
+    expect(html).toContain('标题引用')
+  })
+
+  it('handleSessionLinkClick decodes the id and routes navigation', () => {
+    const uri = encodeSessionReferenceUri('sess-9')
+    const html = renderMarkdown(`@[标题引用](${uri})`)
+    const host = document.createElement('div')
+    host.innerHTML = html
+    const anchor = host.querySelector('a[data-session-href]')!
+    const openSession = vi.fn((id: string) => { expect(id).toBe('sess-9'); return true })
+    expect(handleSessionLinkClick({ target: anchor }, openSession)).toBe(true)
+    expect(openSession).toHaveBeenCalledTimes(1)
+    // Clicks outside a session link never navigate.
+    expect(handleSessionLinkClick({ target: host }, openSession)).toBe(false)
+    expect(openSession).toHaveBeenCalledTimes(1)
   })
 })

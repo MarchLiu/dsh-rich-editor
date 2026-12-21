@@ -8,6 +8,7 @@
  */
 import { marked } from 'marked'
 import DOMPurifyImport from 'dompurify'
+import { decodeSessionReferenceUri } from './session-drop.ts'
 
 // GFM tables, strikethrough and task lists, line breaks as in chat prose.
 marked.setOptions({ gfm: true, breaks: true })
@@ -40,11 +41,38 @@ function purify(): Sanitizer {
  * @returns HTML safe for `dangerouslySetInnerHTML`.
  */
 export function renderMarkdown(text: string): string {
-  const parsed = marked.parse(text, { async: false })
+  const parsed = marked
+    .parse(text, { async: false })
+    // Canonical session mention links cannot survive sanitization as live
+    // `href`s (DOMPurify drops unknown protocols), so the URI moves into a
+    // data attribute pre-sanitize: no navigation attribute remains, and the
+    // click handler reads the id back out of the surviving attribute.
+    .replace(/href="(dsh-session:[A-Za-z0-9_-]+)"/gu, 'data-session-href="$1"')
   return purify().sanitize(parsed, {
     USE_PROFILES: { html: true },
     ADD_ATTR: ['target', 'disabled'],
     FORBID_TAGS: ['style', 'form'],
     FORBID_ATTR: ['srcset'],
   })
+}
+
+/**
+ * Route one preview click through session navigation: a click on a session
+ * link (the `data-session-href` anchors renderMarkdown emits) decodes the
+ * id and calls `openSession`; `true` means the caller should swallow the
+ * event, anything else leaves the stock anchor behavior (there is none —
+ * the anchors carry no href — so a refusal simply does nothing).
+ * @param event - the DOM click event.
+ * @param openSession - the injected session navigation face.
+ * @returns whether navigation happened.
+ */
+export function handleSessionLinkClick(
+  event: { target: EventTarget | null },
+  openSession: (sessionId: string) => boolean,
+): boolean {
+  const target = event.target
+  const anchor = target instanceof Element ? target.closest('a[data-session-href]') : null
+  if (anchor === null) return false
+  const sessionId = decodeSessionReferenceUri(anchor.getAttribute('data-session-href') ?? '')
+  return sessionId !== undefined ? openSession(sessionId) : false
 }

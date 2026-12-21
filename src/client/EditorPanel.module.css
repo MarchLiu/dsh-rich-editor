@@ -60,6 +60,48 @@
   padding: 0;
 }
 
+/* Session-reference chips: `@[label](dsh-session:…)` mentions render as a
+   rounded pill around the whole mention (chip mark) with the URI tail faded
+   and smaller (uri mark) so the label reads first. Pure display marks — the
+   underlying text, selection and copy keep the raw Markdown. Colors ride
+   the app's alias tokens, so light/dark both follow the active theme; the
+   inline fallbacks cover a host without that token sheet. */
+.editorHost :global(.cm-session-chip) {
+  border-radius: 6px;
+  padding: 0 2px;
+  background: color-mix(in srgb, var(--dsw-alias-brand-default, #4c6ef5) 12%, transparent);
+  color: var(--dsw-alias-brand-default, #4c6ef5);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.editorHost :global(.cm-session-chip-uri) {
+  opacity: 0.5;
+  font-size: 0.85em;
+  text-decoration: none;
+}
+
+/* The compact chip face (caret inside the mention): the widget's @label span
+   carries the chip look itself — it replaces the marked text, so no chip
+   mark wraps it in this state. */
+.editorHost :global(.cm-session-chip-label) {
+  border-radius: 6px;
+  padding: 0 2px;
+  background: color-mix(in srgb, var(--dsw-alias-brand-default, #4c6ef5) 12%, transparent);
+  color: var(--dsw-alias-brand-default, #4c6ef5);
+}
+
+/* Preview session links: same affordance as the editor chips, minus the
+   underline the theme gives bare anchors (they carry no href anyway). */
+.previewHost :global(a[data-session-href]) {
+  border-radius: 6px;
+  padding: 0 2px;
+  background: color-mix(in srgb, var(--dsw-alias-brand-default, #4c6ef5) 12%, transparent);
+  color: var(--dsw-alias-brand-default, #4c6ef5);
+  text-decoration: none;
+  cursor: pointer;
+}
+
 /* Edit/preview tabs: a light segmented row pinned to the card's top edge. */
 .tabs {
   display: flex;
@@ -221,6 +263,18 @@
   gap: 8px;
   padding: 6px 8px;
   border-top: 1px solid var(--dsw-alias-border-l1);
+}
+
+/* Transient footer notice (self-reference drop feedback): quiet inline
+   text that never blocks the buttons and never raises a dialog. */
+.notice {
+  margin-right: auto;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* The footer's paperclip: a bare icon button pinned to the left edge,

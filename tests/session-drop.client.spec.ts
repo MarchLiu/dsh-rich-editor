@@ -7,6 +7,7 @@ import { EditorView } from '@codemirror/view'
 import { createMarkdownEditor } from '../src/client/editor.ts'
 import {
   SESSION_DRAG_TYPE,
+  decodeSessionReferenceUri,
   encodeSessionReferenceUri,
   formatSessionReferenceMention,
   isSessionDrag,
@@ -141,7 +142,11 @@ describe('session drops on the editor', () => {
     it('keeps the placeholder when the lookup never resolves (timeout budget, no error)', () => {
       const { host, editor } = dropWithResolver(() => undefined)
       vi.advanceTimersByTime(2000) // Well past the ~1s budget.
-      expect(host.textContent).toContain(`@[会话引用](${encodeSessionReferenceUri('session-1ebb43e8')})`)
+      // The post-drop caret sits inside the mention, so the chip widget
+      // replaces the raw text in the DOM (display only); the placeholder
+      // label must survive intact either way — no title ever replaced it.
+      expect(host.textContent).toContain('@会话引用')
+      expect(host.textContent).not.toContain('rich-editor 例行检查')
       editor.destroy()
       host.remove()
     })
@@ -216,5 +221,81 @@ describe('session drops on the editor', () => {
     expect(dispatchDrag('dragover', content, { 'text/plain': 's1' })).toBe(true)
     editor.destroy()
     host.remove()
+  })
+
+  describe('self-reference declines (host rejects "cannot reference itself"; ui-reference never offers the own composer)', () => {
+    function mountWithOwnSession(ownSessionId: string) {
+      const host = document.createElement('div')
+      document.body.appendChild(host)
+      const onSelfDrop = vi.fn()
+      const onChange = vi.fn()
+      const editor = createMarkdownEditor(host, {
+        initial: '已有草稿',
+        placeholder: '写点什么',
+        ariaLabel: '笔记本编辑器',
+        sessionRefLabel: '会话引用',
+        ownSessionId,
+        onSelfDrop,
+        onChange,
+        onSubmit: vi.fn(),
+      })
+      const content = host.querySelector<HTMLElement>('.cm-content') as HTMLElement
+      return { host, editor, onSelfDrop, onChange, content }
+    }
+
+    it('a drop of the notebook’s own session inserts nothing and fires the light notice', () => {
+      const { host, editor, onSelfDrop, onChange, content } = mountWithOwnSession('self-session')
+      const handled = dispatchDrag('drop', content, { [SESSION_DRAG_TYPE]: 'self-session' })
+      // Handled (the raw drag id must not splice into the document via the
+      // stock path), but the document is untouched.
+      expect(handled).toBe(false)
+      expect(host.textContent).toBe('已有草稿')
+      expect(onChange).not.toHaveBeenCalled()
+      expect(onSelfDrop).toHaveBeenCalledTimes(1)
+      expect(onSelfDrop).toHaveBeenCalledWith('self-session')
+      editor.destroy()
+      host.remove()
+    })
+
+    it('a drop of a different session still inserts the mention', () => {
+      const { host, editor, onSelfDrop, onChange, content } = mountWithOwnSession('self-session')
+      dispatchDrag('drop', content, { [SESSION_DRAG_TYPE]: 'other-session' })
+      // The drop caret sits inside the mention, so the DOM renders the
+      // compact chip widget; the document text (onChange) carries the raw
+      // mention — display never changes the content. jsdom cannot map the
+      // pointer coords, so the drop lands at the caret (0): mention first.
+      expect(onChange).toHaveBeenLastCalledWith(
+        `@[会话引用](${encodeSessionReferenceUri('other-session')})已有草稿`,
+      )
+      expect(onSelfDrop).not.toHaveBeenCalled()
+      editor.destroy()
+      host.remove()
+    })
+
+    it('without an own session id every session drag inserts as before', () => {
+      const { host, editor, onChange, content } = mountWithOwnSession('')
+      dispatchDrag('drop', content, { [SESSION_DRAG_TYPE]: 'self-session' })
+      expect(onChange).toHaveBeenLastCalledWith(
+        `@[会话引用](${encodeSessionReferenceUri('self-session')})已有草稿`,
+      )
+      editor.destroy()
+      host.remove()
+    })
+  })
+})
+
+describe('decodeSessionReferenceUri', () => {
+  it('round-trips the encoder (canonical URI → id)', () => {
+    for (const id of ['sess-1', 'a_b-c', '会话-x']) {
+      expect(decodeSessionReferenceUri(encodeSessionReferenceUri(id))).toBe(id)
+    }
+  })
+
+  it('rejects malformed payloads without throwing', () => {
+    expect(decodeSessionReferenceUri('dsh-session:!!bad!')).toBeUndefined()
+    expect(decodeSessionReferenceUri('https://example.com')).toBeUndefined()
+    expect(decodeSessionReferenceUri('dsh-session:')).toBeUndefined()
+    // Non-string JSON payload (base64 of "123") decodes to nothing.
+    expect(decodeSessionReferenceUri('MTIz')).toBeUndefined()
   })
 })

@@ -16,9 +16,10 @@ import type { PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-cli
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import clsx from 'clsx'
 import { IconPaperclipOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { composerDraftOf } from './composer-draft.ts'
 import { createMarkdownEditor, type MarkdownEditorHandle } from './editor.ts'
 import { caretOffsetIn, setCaretAt } from './caret.ts'
-import { renderMarkdown } from './preview.ts'
+import { handleSessionLinkClick, renderMarkdown } from './preview.ts'
 import type { RichEditorComposerBridge, RichEditorInjected } from './slots.ts'
 import { EDITOR_HOST_ATTR } from './shortcuts.ts'
 import type { createRichEditorStore } from './store.ts'
@@ -32,7 +33,7 @@ export type EditorPanelProps =
   & PropsLocale<'richeditor'>
 
 /** Dock adapter: closed renders nothing; open mounts the editor card. */
-export function EditorPanel({ useStore, actions, submit, composer, resolveSessionTitle, t }: EditorPanelProps) {
+export function EditorPanel({ useStore, actions, submit, composer, resolveSessionTitle, ownSessionId, t }: EditorPanelProps) {
   const open = useStore(s => s.open)
   if (!open) return null
   return (
@@ -42,6 +43,7 @@ export function EditorPanel({ useStore, actions, submit, composer, resolveSessio
       submit={submit}
       composer={composer}
       resolveSessionTitle={resolveSessionTitle}
+      ownSessionId={ownSessionId}
       t={t}
     />
   )
@@ -53,6 +55,11 @@ type EditorCardProps = Omit<EditorPanelProps, keyof PropsRuntime<'conversation.i
  * Push the notebook's text into the native composer unless both surfaces
  * already agree (the equality guard breaks the sync echo loop).
  *
+ * Session mentions ride the semantic snapshot form: the composer restores
+ * them as real reference chips instead of bare mention text, while its
+ * published draft projection expands the chips back to the same mention
+ * text — the mirror equality guards are unaffected.
+ *
  * Focus guard: the native composer's draft write is a Lexical update that
  * ends in `selectEnd()`, which moves the DOM selection into the composer's
  * contenteditable. The selection lands asynchronously, so every mirrored
@@ -62,13 +69,37 @@ type EditorCardProps = Omit<EditorPanelProps, keyof PropsRuntime<'conversation.i
  * is restored to the CodeMirror view immediately and again on the next
  * animation frame (after Lexical's selectionchange has landed).
  */
-function pushToComposer(composer: RichEditorComposerBridge, text: string): void {
-  if (composer.getDraft() === text) return
-  composer.setDraft(text)
+/**
+ * Push the notebook's text into the native composer unless both surfaces
+ * already agree (the equality guard breaks the sync echo loop).
+ *
+ * Session mentions ride the semantic snapshot form: the composer restores
+ * them as real reference chips instead of bare mention text, while its
+ * published draft projection expands the chips back to the same mention
+ * text — the mirror equality guards are unaffected.
+ *
+ * @returns whether the two surfaces agree now: the text was already in the
+ * composer, or the write landed. A throwing native write keeps the notebook
+ * text and reports false — the caller decides what a diverged surface means
+ * (mirror: keep going; close: stay open so the draft is not stranded behind
+ * a stale native draft the next open would adopt over it).
+ */
+function pushToComposer(composer: RichEditorComposerBridge, text: string): boolean {
+  if (composer.getDraft() === text) return true
+  try {
+    composer.setDraft(composerDraftOf(text))
+    return true
+  } catch (error: unknown) {
+    // The native write must never take the notebook down (CodeMirror
+    // swallows update-listener errors, but the surfaces would silently
+    // diverge). Keep the notebook text, say so once on the console.
+    console.warn('[rich-editor] composer draft push failed; notebook text kept', error)
+    return false
+  }
 }
 
 /** The mounted editor card: one CodeMirror instance per open, draft in the store. */
-function EditorCard({ useStore, actions, submit, composer, resolveSessionTitle, t }: EditorCardProps) {
+function EditorCard({ useStore, actions, submit, composer, resolveSessionTitle, ownSessionId, openSession, t }: EditorCardProps) {
   const hostRef = useRef<HTMLDivElement | null>(null)
   const editorRef = useRef<MarkdownEditorHandle | null>(null)
   // The live draft mirror for event handlers (the store write rides the
@@ -80,6 +111,9 @@ function EditorCard({ useStore, actions, submit, composer, resolveSessionTitle, 
   // `split` keeps both surfaces visible side by side, preview mirroring the
   // draft as it is typed.
   const [mode, setMode] = useState<'edit' | 'preview' | 'split'>('edit')
+  /** Transient footer notice (self-reference drop feedback); timer-cleared. */
+  const [notice, setNotice] = useState<string | null>(null)
+  const noticeTimer = useRef<number | null>(null)
   // Surface-switch focus tracking: returning to an editing layout re-focuses
   // the CodeMirror view, whose state selection never moved, so the caret is
   // exactly where the typist left it before switching to preview.
@@ -97,6 +131,19 @@ function EditorCard({ useStore, actions, submit, composer, resolveSessionTitle, 
     prevMode.current = mode
     if (mode !== 'preview') editorRef.current?.focus()
   }, [mode])
+
+  // The notice timer must not fire after unmount (a state update on a dead
+  // panel is only a React warning, but the handle is cheap to clean up).
+  useEffect(() => () => {
+    if (noticeTimer.current !== null) window.clearTimeout(noticeTimer.current)
+  }, [])
+
+  /** Show the footer notice for a few seconds (one timer at a time). */
+  const showNotice = (message: string): void => {
+    setNotice(message)
+    if (noticeTimer.current !== null) window.clearTimeout(noticeTimer.current)
+    noticeTimer.current = window.setTimeout(() => { setNotice(null) }, 4000)
+  }
 
   const doSubmit = async (): Promise<void> => {
     const text = textRef.current
@@ -166,8 +213,18 @@ function EditorCard({ useStore, actions, submit, composer, resolveSessionTitle, 
 
   /** Close the panel, leaving the final notebook text in the native editor. */
   const close = (): void => {
-    pushToComposer(composer, textRef.current)
+    // A failed push keeps the notebook open: closing would hand the surface
+    // to a stale native draft, and the next open's adoption would replace
+    // the notebook text with it — a silent loss. The draft stays visible
+    // (and submittable) here instead.
+    if (!pushToComposer(composer, textRef.current)) return
     actions.setOpen(false)
+  }
+
+  /** Preview click routing: session links jump; everything else falls through. */
+  const onPreviewClick = (event: React.MouseEvent<HTMLDivElement>): void => {
+    if (!handleSessionLinkClick(event.nativeEvent, id => openSession?.(id) === true)) return
+    event.preventDefault()
   }
 
   useEffect(() => {
@@ -204,12 +261,15 @@ function EditorCard({ useStore, actions, submit, composer, resolveSessionTitle, 
       ariaLabel: t('panel.editorAria'),
       sessionRefLabel: t('panel.sessionRef'),
       resolveSessionTitle,
+      ownSessionId,
+      onSelfDrop: () => { showNotice(t('panel.selfReference')) },
       onChange: (text) => {
         textRef.current = text
         actions.setText(text)
         mirror(text)
       },
       onSubmit: () => { void submitRef.current() },
+      openSession,
     })
     editorRef.current = editor
     // Native → notebook: the composer's InputState store fires on every
@@ -303,13 +363,15 @@ function EditorCard({ useStore, actions, submit, composer, resolveSessionTitle, 
             <div
               className={clsx(css.previewHost, mode === 'split' && css.previewSplit)}
               aria-label={t('panel.previewAria')}
+              onClick={onPreviewClick}
               /* Content passed through DOMPurify in renderMarkdown; no raw
-                 draft HTML ever reaches the DOM unsanitized. */
+                  draft HTML ever reaches the DOM unsanitized. */
               dangerouslySetInnerHTML={{ __html: renderMarkdown(draft) }}
             />
           )}
         </div>
         <div className={css.footer}>
+          {notice !== null && <span className={css.notice} role="status">{notice}</span>}
           {/* Paperclip: opens the native composer's file picker. Picked files
               become composer-rail attachment chips, so the next notebook
               submit rides them out as one submission. */}

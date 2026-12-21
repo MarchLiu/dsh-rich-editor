@@ -12,6 +12,7 @@ import { tags } from '@lezer/highlight'
 import type { ListEdit } from './markdown.ts'
 import { listEnterEdit, listTabEdit, listUnindentEdit } from './markdown.ts'
 import { SESSION_MENTION_FALLBACK_LABEL, sessionDropHandlers } from './session-drop.ts'
+import { sessionChipExtension } from './session-chip.ts'
 
 /** Options of one mounted notebook editor. */
 export interface MarkdownEditorOptions {
@@ -29,6 +30,20 @@ export interface MarkdownEditorOptions {
   readonly sessionRefLabel?: string
   /** Post-drop session-title lookup for the label backfill (see session-drop.ts); omitted: the placeholder stays. */
   readonly resolveSessionTitle?: (sessionId: string) => string | undefined
+  /**
+   * The notebook's own session id: session drags carrying this id are self
+   * references and are declined at drop (see session-drop.ts). Absent:
+   * every session drag inserts.
+   */
+  readonly ownSessionId?: string
+  /** Light self-drop feedback; the panel renders the localized notice. */
+  readonly onSelfDrop?: (sessionId: string) => void
+  /**
+   * Session navigation for a chip click (see session-chip.ts): opening the
+   * referenced session in the GUI. Absent or returning false: the click
+   * keeps the stock caret placement.
+   */
+  readonly openSession?: (sessionId: string) => boolean
 }
 
 /** Live handle of one mounted notebook editor. */
@@ -152,7 +167,14 @@ export function buildExtensions(options: MarkdownEditorOptions): Extension[] {
     // of the drag's bare text/plain id. Non-session drags fall through.
     sessionDropHandlers(options.sessionRefLabel ?? SESSION_MENTION_FALLBACK_LABEL, {
       resolveTitle: options.resolveSessionTitle,
+      ownSessionId: options.ownSessionId,
+      onSelfDrop: options.onSelfDrop,
     }),
+    // Those mentions render as styled chips (display-only decorations; the
+    // document text and every read-back path keep the raw Markdown). A
+    // plain chip click activates the referenced session when the host face
+    // is available; otherwise clicks stay caret placement.
+    sessionChipExtension({ activate: options.openSession }),
     EditorView.lineWrapping,
     placeholder(options.placeholder),
     EditorView.contentAttributes.of({ 'aria-label': options.ariaLabel }),
