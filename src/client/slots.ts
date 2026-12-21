@@ -56,4 +56,11 @@ export interface RichEditorInjected {
   readonly submit: (text: string) => Promise<boolean>
   /** The native composer bridge used for open/close handoff and live sync. */
   readonly composer: RichEditorComposerBridge
+  /**
+   * Synchronous session-title lookup over the sessions controller's list
+   * snapshot, used to backfill a dropped session mention's label with the
+   * real title. Returns undefined when the id is not (yet) listed or has no
+   * title; the placeholder then survives.
+   */
+  readonly resolveSessionTitle?: (sessionId: string) => string | undefined
 }

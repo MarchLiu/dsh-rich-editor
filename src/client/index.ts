@@ -31,7 +31,7 @@ export type { RichEditorComposerBridge, RichEditorInjected } from './slots.ts'
 export { createRichEditorStore } from './store.ts'
 export type { RichEditorKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The notebook editor's copy. */
     richeditor: RichEditorKey
@@ -220,6 +220,17 @@ export function apply(ctx: ClientContext): void {
     inject: (sessionId): RichEditorInjected => ({
       submit: text => submit(sessionId, text),
       composer: composerFor(sessionId),
+      // Session-title source for the drop label backfill: the sessions
+      // controller's list snapshot (the same rows ui-reference's @ menu and
+      // drop path read). Feature-detected through optional chaining — a
+      // host without the list face degrades to the placeholder label.
+      resolveSessionTitle: (id): string | undefined => {
+        const listFace = (ctx.sessions as unknown as {
+          list?: { getSnapshot?: () => { byId?: Record<string, { title?: unknown }> } }
+        }).list
+        const title = listFace?.getSnapshot?.().byId?.[id]?.title
+        return typeof title === 'string' && title !== '' ? title : undefined
+      },
     }),
   }, EditorPanel))
 }

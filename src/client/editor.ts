@@ -11,6 +11,7 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { tags } from '@lezer/highlight'
 import type { ListEdit } from './markdown.ts'
 import { listEnterEdit, listTabEdit, listUnindentEdit } from './markdown.ts'
+import { SESSION_MENTION_FALLBACK_LABEL, sessionDropHandlers } from './session-drop.ts'
 
 /** Options of one mounted notebook editor. */
 export interface MarkdownEditorOptions {
@@ -24,6 +25,10 @@ export interface MarkdownEditorOptions {
   readonly onChange: (text: string) => void
   /** Mod-Enter gesture: submit the current document. */
   readonly onSubmit: () => void
+  /** Copy for the fallback label of a dragged-in session mention (no title rides the drag); defaults to the stock copy. */
+  readonly sessionRefLabel?: string
+  /** Post-drop session-title lookup for the label backfill (see session-drop.ts); omitted: the placeholder stays. */
+  readonly resolveSessionTitle?: (sessionId: string) => string | undefined
 }
 
 /** Live handle of one mounted notebook editor. */
@@ -142,6 +147,12 @@ export function buildExtensions(options: MarkdownEditorOptions): Extension[] {
     // javascript/html parsers into the browser bundle.
     markdown({ base: markdownLanguage, codeLanguages: [] }),
     syntaxHighlighting(markdownHighlightStyle),
+    // Session-list drags land as `@[label](dsh-session:…)` mentions — the
+    // same text the `@` menu inserts — instead of CodeMirror's stock splice
+    // of the drag's bare text/plain id. Non-session drags fall through.
+    sessionDropHandlers(options.sessionRefLabel ?? SESSION_MENTION_FALLBACK_LABEL, {
+      resolveTitle: options.resolveSessionTitle,
+    }),
     EditorView.lineWrapping,
     placeholder(options.placeholder),
     EditorView.contentAttributes.of({ 'aria-label': options.ariaLabel }),

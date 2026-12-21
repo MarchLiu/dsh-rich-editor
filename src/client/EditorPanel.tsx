@@ -11,11 +11,11 @@
  * both surfaces; the plain composer stays live below.
  */
 import { useEffect, useRef, useState } from 'react'
-import type { PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls the ui-conversation SlotMap merge (the input.dock entry).
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import clsx from 'clsx'
-import { IconPaperclipOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconPaperclipOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { createMarkdownEditor, type MarkdownEditorHandle } from './editor.ts'
 import { caretOffsetIn, setCaretAt } from './caret.ts'
 import { renderMarkdown } from './preview.ts'
@@ -32,10 +32,19 @@ export type EditorPanelProps =
   & PropsLocale<'richeditor'>
 
 /** Dock adapter: closed renders nothing; open mounts the editor card. */
-export function EditorPanel({ useStore, actions, submit, composer, t }: EditorPanelProps) {
+export function EditorPanel({ useStore, actions, submit, composer, resolveSessionTitle, t }: EditorPanelProps) {
   const open = useStore(s => s.open)
   if (!open) return null
-  return <EditorCard useStore={useStore} actions={actions} submit={submit} composer={composer} t={t} />
+  return (
+    <EditorCard
+      useStore={useStore}
+      actions={actions}
+      submit={submit}
+      composer={composer}
+      resolveSessionTitle={resolveSessionTitle}
+      t={t}
+    />
+  )
 }
 
 type EditorCardProps = Omit<EditorPanelProps, keyof PropsRuntime<'conversation.input.dock'>>
@@ -59,7 +68,7 @@ function pushToComposer(composer: RichEditorComposerBridge, text: string): void 
 }
 
 /** The mounted editor card: one CodeMirror instance per open, draft in the store. */
-function EditorCard({ useStore, actions, submit, composer, t }: EditorCardProps) {
+function EditorCard({ useStore, actions, submit, composer, resolveSessionTitle, t }: EditorCardProps) {
   const hostRef = useRef<HTMLDivElement | null>(null)
   const editorRef = useRef<MarkdownEditorHandle | null>(null)
   // The live draft mirror for event handlers (the store write rides the
@@ -193,6 +202,8 @@ function EditorCard({ useStore, actions, submit, composer, t }: EditorCardProps)
         modEnter: /mac/i.test(window.navigator.platform) ? 'Cmd+Enter' : 'Ctrl+Enter',
       }),
       ariaLabel: t('panel.editorAria'),
+      sessionRefLabel: t('panel.sessionRef'),
+      resolveSessionTitle,
       onChange: (text) => {
         textRef.current = text
         actions.setText(text)
