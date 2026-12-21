@@ -3,7 +3,7 @@
  * plugin loader contract (see the harness's packages/client/tsdown.client.ts,
  * the authoritative preset this mirrors):
  *
- * - the node half (lib/index.js + lib/invariant.js) as plain ESM;
+ * - the node half (lib/index.js) as plain ESM;
  * - the browser half as ONE closure artifact lib/client.js that calls
  *   window.__ModuleLoader__.load({ id, factory }) and resolves externals
  *   through the injected require (the loader module table: react, cordis,
@@ -26,12 +26,14 @@ const CLIENT_EXTERNALS = [
   '@deepseek-ai/dsh-client-store',
   '@deepseek-ai/dsh-client-ui-slots',
   '@deepseek-ai/dsh-client-ui-primitives',
+  '@deepseek-ai/dsh-client-ui-slots/client',
+  '@deepseek-ai/dsh-client-ui-primitives/client',
 ] as const
 
 /** Node half: plain ESM artifacts consumed from lib/. */
 const lib: UserConfig = {
   name: ID,
-  entry: ['src/index.ts', 'src/invariant.ts'],
+  entry: ['src/index.ts'],
   outDir: 'lib',
   format: ['esm'],
   platform: 'node',

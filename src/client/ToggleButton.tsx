@@ -7,10 +7,10 @@
  * live binding out of the injected catalog access and repaints on rebinding.
  */
 import { useSyncExternalStore } from 'react'
-import type { PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls the ui-conversation SlotMap merge (the input.left entry).
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { IconListPenOutlineMedium, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconListPenOutlineMedium, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import clsx from 'clsx'
 import type { createRichEditorStore } from './store.ts'
 import type { RichEditorToggleInjected } from './slots.ts'

@@ -4,7 +4,7 @@
  * an application command owned by the harness shortcut service (covered in
  * shortcuts-registry.client.spec.ts), not a listener this component hosts. */
 import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-test-runtime'
 import { makeTranslate } from './make-translate.ts'
 import { RichEditorToggle, type RichEditorToggleProps } from '../src/client/ToggleButton.tsx'
@@ -13,6 +13,8 @@ import { zh } from '../src/client/locales.ts'
 import { TOGGLE_BUTTON_ATTR } from '../src/client/shortcuts.ts'
 
 const t = makeTranslate(zh) as RichEditorToggleProps['t']
+const EMPTY_KEYS: readonly string[] = []
+const CTRL_SHIFT_E: readonly string[] = ['Ctrl', '+', 'Shift', '+', 'E']
 
 afterEach(cleanup)
 
@@ -23,7 +25,7 @@ function mount(injected: Partial<Pick<RichEditorToggleProps, 'shortcutKeys' | 's
     useStore: bindSnapshotSelector(store),
     actions: store.actions,
     t,
-    shortcutKeys: () => [] as readonly string[],
+    shortcutKeys: () => EMPTY_KEYS,
     subscribeShortcuts: () => () => {},
     ...injected,
   } as RichEditorToggleProps
@@ -33,7 +35,7 @@ function mount(injected: Partial<Pick<RichEditorToggleProps, 'shortcutKeys' | 's
 
 describe('RichEditorToggle', () => {
   it('renders the tool-row button with its tooltip copy, unpressed while closed', () => {
-    mount({ shortcutKeys: () => ['Ctrl', '+', 'Shift', '+', 'E'] })
+    mount({ shortcutKeys: () => CTRL_SHIFT_E })
     const button = screen.getByRole('button', { name: 'Markdown 笔记本 (Ctrl+Shift+E)' })
     expect(button.getAttribute('aria-pressed')).toBe('false')
   })
@@ -50,7 +52,7 @@ describe('RichEditorToggle', () => {
   })
 
   it('click opens the panel store and the button reads pressed', () => {
-    const store = mount({ shortcutKeys: () => ['Ctrl', '+', 'Shift', '+', 'E'] })
+    const store = mount({ shortcutKeys: () => CTRL_SHIFT_E })
     const button = screen.getByRole('button', { name: 'Markdown 笔记本 (Ctrl+Shift+E)' })
     fireEvent.click(button)
     expect(store.getSnapshot().open).toBe(true)
@@ -69,7 +71,7 @@ describe('RichEditorToggle', () => {
     })
     screen.getByRole('button', { name: 'Markdown 笔记本' })
     keys = ['⇧', '⌘', 'E']
-    listener()
+    act(() => listener())
     screen.getByRole('button', { name: 'Markdown 笔记本 (⇧⌘E)' })
   })
 })
